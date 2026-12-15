@@ -6,3 +6,28 @@
 2026-12-15 12:53:12,256 INFO MIDI verbonden: nanoKONTROL2 1 SLIDER/KNOB 0
 2026-12-15 13:01:06,664 INFO Config herladen
 2026-12-15 13:01:10,886 INFO Config herladen
+2026-12-15 13:02:46,067 INFO MIDI verbonden: nanoKONTROL2 1 SLIDER/KNOB 0
+2026-12-15 13:04:04,744 INFO Config herladen
+2026-12-15 13:06:28,105 INFO Config herladen
+2026-12-15 13:08:29,955 INFO MIDI verbonden: nanoKONTROL2 1 SLIDER/KNOB 0
+2026-12-15 13:08:48,514 INFO Config herladen
+2026-12-15 13:10:59,483 INFO MIDI verbonden: nanoKONTROL2 1 SLIDER/KNOB 0
+2026-12-15 13:12:55,500 INFO nanoMixer draait al
+2026-12-15 13:13:12,619 INFO Config herladen
+2026-12-15 13:13:15,758 INFO Config herladen
+2026-12-15 13:13:30,870 INFO MIDI verbonden: nanoKONTROL2 1 SLIDER/KNOB 0
+2026-12-15 13:13:50,498 INFO Config herladen
+2026-12-15 13:21:57,521 INFO Per-app uitvoer beschikbaar ({ab3d4648-e242-459f-b02f-541c70306324})
+2026-12-15 13:21:57,613 INFO MIDI verbonden: nanoKONTROL2 1 SLIDER/KNOB 0
+2026-12-15 13:22:17,537 INFO Nieuwe audio-app: lghub_agent.exe (Hoofdtelefoon (AirPods Pro))
+2026-12-15 13:22:17,542 INFO Nieuwe audio-app: chrome.exe (Hoofdtelefoon (AirPods Pro))
+2026-12-15 13:22:17,543 INFO Nieuwe audio-app: system (Hoofdtelefoon (AirPods Pro))
+2026-12-15 13:22:35,917 INFO Config herladen
+2026-12-15 13:22:37,246 INFO Uitvoer: chrome.exe -> Luidsprekers (Realtek(R) Audio)
+2026-12-15 13:22:44,820 INFO Nieuwe audio-app: spotify.exe (Hoofdtelefoon (AirPods Pro))
+2026-12-15 13:22:58,741 INFO Config herladen
+2026-12-15 13:23:00,078 INFO Uitvoer: chrome.exe -> Windows standaard
+2026-12-15 13:24:12,527 INFO Per-app uitvoer beschikbaar ({ab3d4648-e242-459f-b02f-541c70306324})
+2026-12-15 13:24:12,641 INFO MIDI verbonden: nanoKONTROL2 1 SLIDER/KNOB 0
+2026-12-15 13:26:21,803 INFO Per-app uitvoer beschikbaar ({ab3d4648-e242-459f-b02f-541c70306324})
+2026-12-15 13:26:21,911 INFO MIDI verbonden: nanoKONTROL2 1 SLIDER/KNOB 0

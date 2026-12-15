@@ -5,9 +5,12 @@ midi:
   port: nanoKONTROL2
   channel: 1
   led_feedback: true
+  activity_led: smooth
 volume_curve: 1.0
 ui:
   theme: dark
+startup:
+  open_settings: true
 osd:
   enabled: true
   position: top-left
@@ -21,12 +24,7 @@ strips:
   R: clear
 - name: Browser
   color: '#4FA3FF'
-  fader:
-  - chrome.exe
-  - firefox.exe
-  - msedge.exe
-  - opera.exe
-  - brave.exe
+  fader: chrome.exe
   S: activity
   M: mute
   R: clear

@@ -53,6 +53,7 @@ BUTTON_ACTIONS = {
     "mute": "🔇  Mute fader",
     "mute_knob": "🔇  Mute knob",
     "clear": "🧹  Strip leegmaken",
+    "output_swap": "🎧  Wissel uitvoer",
     "activity": "💡  Geluid-LED",
     "media:play_pause": "⏯  Play / pauze",
     "media:next": "⏭  Volgende",
@@ -61,6 +62,27 @@ BUTTON_ACTIONS = {
 }
 TRANSPORT_ACTIONS = {k: v for k, v in BUTTON_ACTIONS.items() if k == "none" or k.startswith("media:")}
 TRANSPORT_ACTIONS["assign"] = "🎯  Voorgrond-app toewijzen"
+START_MODES = {"tray": "Geminimaliseerd (tray)", "open": "Instellingen openen"}
+
+
+def _autostart_get() -> bool:
+    try:
+        import nanomixer
+        return nanomixer.autostart_enabled()
+    except Exception:
+        return False
+
+
+def _autostart_set(on: bool) -> bool:
+    try:
+        import nanomixer
+        nanomixer.set_autostart(on)
+        return nanomixer.autostart_enabled() == on
+    except Exception:
+        return False
+
+
+LED_MODES = {"sound": "Flikkert mee", "smooth": "Rustig mee", "steady": "Altijd aan"}
 OSD_POSITIONS = {"top-left": "Linksboven", "top-right": "Rechtsboven"}
 TRANSPORT_LABELS = {
     "play": "▶  Play", "stop": "■  Stop", "rewind": "◀◀  Rewind", "forward": "▶▶  Forward",
@@ -68,6 +90,7 @@ TRANSPORT_LABELS = {
     "marker_set": "Marker set", "marker_prev": "◀  Marker", "marker_next": "▶  Marker",
 }
 ADD_LABEL = "+  Toevoegen"
+DEFAULT_OUT = "Windows standaard"
 TYPE_LABEL = "✎  Andere app typen…"
 HEADER = (
     "# nanoMixer config - bewerkt via het instellingen-venster of de controller.\n"
@@ -141,6 +164,11 @@ class LiveAudio:
         out += sorted({s.process for s in self.audio.sessions.values() if not s.is_system})
         return out
 
+    def outputs(self) -> list[str]:
+        if not self.ok:
+            return []
+        return [e.name for e in self.audio.endpoints if e.flow == self.nm.E_RENDER]
+
     def level(self, targets: list[str], mapped: set[str]) -> float:
         if not self.ok or not targets:
             return 0.0
@@ -212,7 +240,12 @@ def build_app(config_path: Path):
             for v in live.choices():
                 if v not in self.values:
                     self._map[short(target_label(v), 28)] = v
-            self.menu.configure(values=list(self._map) + [TYPE_LABEL])
+            values = list(self._map) + [TYPE_LABEL]
+            # Only touch the widget when the list really changed: reconfiguring
+            # rebuilds the dropdown, which made an open dropdown flicker.
+            if values != getattr(self, "_values", None):
+                self._values = values
+                self.menu.configure(values=values)
 
         def _picked(self, label):
             self.menu.set(ADD_LABEL)
@@ -310,11 +343,49 @@ def build_app(config_path: Path):
             self.fader = TargetBox(self, _as_list(data.get("fader")), self.color, on_change)
             self.fader.pack(fill="x", padx=10)
 
+            self._section("UITVOER")
+            self.out_menus = {}
+            for key, label in (("output", "🔈"), ("output_alt", "⇄")):
+                row = ctk.CTkFrame(self, fg_color="transparent")
+                row.pack(fill="x", padx=10, pady=2)
+                ctk.CTkLabel(row, text=label, width=24).pack(side="left")
+                om = ctk.CTkOptionMenu(row, values=[DEFAULT_OUT], height=26, dynamic_resizing=False,
+                                       fg_color=CHIP, button_color=CHIP, button_hover_color=BG,
+                                       text_color=("#111", "#EEE"), command=lambda _v: on_change())
+                om.pack(side="left", fill="x", expand=True, padx=(6, 0))
+                self.out_menus[key] = om
+            self.set_outputs(data)
+
             ctk.CTkFrame(self, fg_color="transparent").pack(fill="both", expand=True)
             self.meter = ctk.CTkProgressBar(self, height=8, progress_color=self.color, fg_color=CHIP)
             self.meter.set(0)
             self.meter.pack(fill="x", padx=10, pady=(10, 12))
             self.level = 0.0
+            self._shown = -1.0
+
+        def set_outputs(self, data: dict):
+            for key, om in self.out_menus.items():
+                cur = str(data.get(key) or "").strip()
+                if cur.lower().startswith("device:"):
+                    cur = cur[7:].strip()
+                om.set(cur or DEFAULT_OUT)
+            self.refresh_output_choices()
+
+        def refresh_output_choices(self):
+            """Update the device lists (e.g. a Bluetooth headset that just connected).
+            Only reconfigures when the list really changed, so open dropdowns don't flicker."""
+            devices = live.outputs()
+            if not hasattr(self, "_out_vals"):
+                self._out_vals = {}
+            for key, om in self.out_menus.items():
+                cur = om.get()
+                vals = [DEFAULT_OUT] + devices
+                if cur and cur not in vals:
+                    vals.append(cur)  # chosen device not connected right now: keep it
+                if vals != self._out_vals.get(key):
+                    self._out_vals[key] = vals
+                    om.configure(values=vals)
+                    om.set(cur or DEFAULT_OUT)
 
         def _section(self, text):
             ctk.CTkLabel(self, text=text, text_color=MUTED, height=18,
@@ -344,6 +415,7 @@ def build_app(config_path: Path):
                 box._fill_menu()
             for b, om in self.buttons.items():
                 om.set(BUTTON_ACTIONS.get(str(data.get(b, "none")).lower(), BUTTON_ACTIONS["none"]))
+            self.set_outputs(data)
 
         def to_dict(self) -> dict:
             d: dict = {"name": self.name.get().strip() or f"Strip {self.idx + 1}", "color": self.color}
@@ -355,11 +427,16 @@ def build_app(config_path: Path):
             rev = {v: k for k, v in BUTTON_ACTIONS.items()}
             for b, om in self.buttons.items():
                 d[b] = rev.get(om.get(), "none")
+            for key, om in self.out_menus.items():
+                if om.get() != DEFAULT_OUT:
+                    d[key] = om.get()
             return d
 
     class App(ctk.CTk):
         def __init__(self):
             super().__init__(fg_color=BG)
+            # Build everything while hidden and show it in one go (no "drawing animation").
+            self.withdraw()
             self.title("nanoMixer")
             self.geometry("1500x860")
             self.minsize(1200, 700)
@@ -376,10 +453,20 @@ def build_app(config_path: Path):
             self.status = ctk.CTkLabel(head, text="", text_color=MUTED)
             self.status.pack(side="right", padx=12)
 
-            tabs = ctk.CTkTabview(self, fg_color="transparent", segmented_button_selected_color=("#3B82F6", "#3B82F6"))
-            tabs.pack(fill="both", expand=True, padx=14, pady=(0, 14))
-            mix = tabs.add("Mixer")
-            more = tabs.add("Transport & algemeen")
+            # Two pages stacked in the same spot; switching just raises one.
+            # Both stay fully drawn, so switching is instant (CTkTabview redraws piece by piece).
+            self.nav = ctk.CTkSegmentedButton(self, values=["Mixer", "Transport & algemeen"],
+                                              command=self.show_page, font=ctk.CTkFont(size=13))
+            self.nav.pack(pady=(4, 8))
+            body = ctk.CTkFrame(self, fg_color=BG)
+            body.pack(fill="both", expand=True, padx=14, pady=(0, 14))
+            body.grid_rowconfigure(0, weight=1)
+            body.grid_columnconfigure(0, weight=1)
+            mix = ctk.CTkFrame(body, fg_color=BG)
+            more = ctk.CTkFrame(body, fg_color=BG)
+            for page in (more, mix):
+                page.grid(row=0, column=0, sticky="nsew")
+            self.pages = {"Mixer": mix, "Transport & algemeen": more}
 
             strips = list(raw.get("strips") or [])
             strips += [{}] * (8 - len(strips))
@@ -400,7 +487,20 @@ def build_app(config_path: Path):
             self.bind("<Control-s>", lambda _e: self.save())
             self.protocol("WM_DELETE_WINDOW", self.on_close)
             self._last_scan = 0
+            self.nav.set("Mixer")
+            self.show_page("Mixer")
+            self.update_idletasks()
+            self.after(10, self._reveal)
             self.after(100, self.tick)
+
+        def _reveal(self):
+            self.update_idletasks()
+            self.deiconify()
+            self.lift()
+            self.focus_force()
+
+        def show_page(self, name):
+            self.pages[name].tkraise()
 
         def _build_more(self, parent):
             tr = raw.get("transport") or {}
@@ -454,6 +554,17 @@ def build_app(config_path: Path):
                 self.leds.select()
             self.leds.grid(row=r, column=0, columnspan=2, sticky="w", padx=16, pady=8)
 
+            r += 1
+            ctk.CTkLabel(right, text="Geluid-LED's", anchor="w").grid(row=r, column=0, sticky="w", padx=16, pady=6)
+            self.led_mode = ctk.CTkSegmentedButton(right, values=list(LED_MODES.values()),
+                                                   command=lambda _v: self.changed())
+            self.led_mode.set(LED_MODES.get(str(midi.get("activity_led", "sound")), LED_MODES["sound"]))
+            self.led_mode.grid(row=r, column=1, sticky="w", padx=16, pady=6)
+            r += 1
+            ctk.CTkLabel(right, text="Flikkert mee = volgt het geluid exact. Rustig mee = blijft 2 s branden na geluid.\n"
+                                     "Altijd aan = brandt zolang de app open is, los van geluid.",
+                         text_color=MUTED, justify="left").grid(row=r, column=0, columnspan=2, sticky="w", padx=16)
+
             osd_cfg = raw.get("osd") or {}
             r += 1
             self.osd_on = ctk.CTkSwitch(right, text="Volume-popup tonen bij fader/knob", command=self.changed)
@@ -466,6 +577,20 @@ def build_app(config_path: Path):
                                                   command=lambda _v: self.changed())
             self.osd_pos.set(OSD_POSITIONS.get(str(osd_cfg.get("position", "top-right")), "Rechtsboven"))
             self.osd_pos.grid(row=r, column=1, sticky="w", padx=16, pady=6)
+
+            r += 1
+            ctk.CTkLabel(right, text="Opstarten", anchor="w").grid(row=r, column=0, sticky="w", padx=16, pady=(14, 6))
+            self.autostart = ctk.CTkSwitch(right, text="Starten met Windows", command=self._toggle_autostart)
+            if _autostart_get():
+                self.autostart.select()
+            self.autostart.grid(row=r, column=1, sticky="w", padx=16, pady=(14, 6))
+            r += 1
+            ctk.CTkLabel(right, text="Bij het starten", anchor="w").grid(row=r, column=0, sticky="w", padx=16, pady=6)
+            self.start_mode = ctk.CTkSegmentedButton(right, values=list(START_MODES.values()),
+                                                     command=lambda _v: self.changed())
+            open_on_start = bool((raw.get("startup") or {}).get("open_settings", False))
+            self.start_mode.set(START_MODES["open" if open_on_start else "tray"])
+            self.start_mode.grid(row=r, column=1, sticky="w", padx=16, pady=6)
 
             r += 1
             ctk.CTkLabel(right, text="Volumecurve", anchor="w").grid(row=r, column=0, sticky="w", padx=16, pady=6)
@@ -490,9 +615,20 @@ def build_app(config_path: Path):
                    "•  Staat een app niet in de lijst? Hij speelt nu geen geluid. Kies 'Andere app typen…'.\n"
                    "•  SET op de controller: wijs de app op de voorgrond toe aan de strip die je daarna aanraakt.\n"
                    "•  Strip leegmaken (R): 2x drukken haalt alle apps van die fader.\n"
+                   "•  UITVOER: 🔈 = naar welk apparaat de apps van die strip gaan, ⇄ = tweede apparaat voor 'Wissel uitvoer'.\n"
                    "•  Ctrl+S slaat op; nanoMixer past het meteen toe.")
             ctk.CTkLabel(right, text=tip, justify="left", anchor="w", text_color=MUTED)\
                 .grid(row=r, column=0, columnspan=2, sticky="w", padx=16, pady=(4, 16))
+
+        def _toggle_autostart(self):
+            want = bool(self.autostart.get())
+            if not _autostart_set(want):
+                messagebox.showerror("nanoMixer", "Kon 'Starten met Windows' niet aanpassen.")
+                (self.autostart.select if not want else self.autostart.deselect)()
+                return
+            self.status.configure(text="✓ start nu " + ("mee met Windows" if want else "niet meer mee met Windows"),
+                                  text_color="#1DB954")
+            self.after(3000, self._update_status)
 
         def _curve_lbl(self):
             self.curve_val.configure(text=f"{self.curve.get():.1f}")
@@ -520,9 +656,11 @@ def build_app(config_path: Path):
                     "port": self.port.get().strip() or "nanoKONTROL2",
                     "channel": int(self.channel.get()),
                     "led_feedback": bool(self.leds.get()),
+                    "activity_led": {v: k for k, v in LED_MODES.items()}.get(self.led_mode.get(), "sound"),
                 },
                 "volume_curve": round(float(self.curve.get()), 2),
                 "ui": {"theme": theme},
+                "startup": {"open_settings": self.start_mode.get() == START_MODES["open"]},
                 "osd": {
                     "enabled": bool(self.osd_on.get()),
                     "position": {v: k for k, v in OSD_POSITIONS.items()}.get(self.osd_pos.get(), "top-right"),
@@ -594,6 +732,7 @@ def build_app(config_path: Path):
                 for c in self.cards:
                     c.knob._fill_menu()
                     c.fader._fill_menu()
+                    c.refresh_output_choices()
             mapped = set()
             for c in self.cards:
                 for t in c.fader.values + c.knob.values:
@@ -603,8 +742,12 @@ def build_app(config_path: Path):
             for c in self.cards:
                 peak = live.level(c.fader.values, mapped)
                 c.level = max(peak, c.level * 0.8)
-                c.meter.set(min(1.0, c.level))
-            self.after(60, self.tick)
+                shown = round(min(1.0, c.level), 2)
+                # skip redraws for tiny changes; keeps the window calm
+                if abs(shown - getattr(c, "_shown", -1)) >= 0.03 or (shown == 0 and c._shown != 0):
+                    c._shown = shown
+                    c.meter.set(shown)
+            self.after(80, self.tick)
 
     return App()
 
