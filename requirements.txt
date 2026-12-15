@@ -1,0 +1,9 @@
+mido>=1.3
+python-rtmidi>=1.5.8
+pycaw>=20240316
+comtypes
+psutil
+pystray
+Pillow
+PyYAML
+customtkinter>=5.2
