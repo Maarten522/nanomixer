@@ -261,6 +261,10 @@ class Audio:
         self.sessions = found
         return new
 
+    def find_render(self, needle: str) -> Endpoint | None:
+        needle = needle.lower()
+        return next((e for e in self.endpoints if e.flow == E_RENDER and needle in e.name.lower()), None)
+
     def find_device(self, needle: str) -> Endpoint | None:
         needle = needle.lower()
         return next((e for e in self.endpoints if needle in e.name.lower()), None)
@@ -318,6 +322,7 @@ IGNORE_ASSIGN = {"explorer.exe", "python.exe", "pythonw.exe", "shellexperienceho
                  "searchhost.exe", "startmenuexperiencehost.exe", "applicationframehost.exe"}
 ASSIGN_TIMEOUT = 8.0
 CLEAR_CONFIRM = 2.5
+ACTIVITY_HOLD = 2.0   # seconds a 'smooth' activity LED stays on after the sound stops
 CONFIG_HEADER = (
     "# nanoMixer config - bewerkt via het instellingen-venster of de controller.\n"
     "# Je mag dit bestand ook met de hand aanpassen; zie README.md voor alle opties.\n\n"
@@ -339,6 +344,13 @@ def pretty_name(proc: str) -> str:
     return base[:1].upper() + base[1:]
 
 
+def _dev_name(v) -> str:
+    v = str(v or "").strip()
+    if v.lower().startswith("device:"):
+        v = v[7:].strip()
+    return "" if v.lower() in ("", "default", "standaard") else v
+
+
 def _store(d: dict, key: str, vals: list[str]):
     if not vals:
         d.pop(key, None)
@@ -355,6 +367,8 @@ class Strip:
     knob: list[str]
     buttons: dict[str, str]
     color: str = "#4FA3FF"
+    output: str = ""        # render device name (substring); "" = Windows default
+    output_alt: str = ""    # second device for the 'output_swap' button
 
 
 STRIP_COLORS = ["#FF8A3D", "#4FA3FF", "#1DB954", "#7C8CF8", "#F25F5C", "#F5C542", "#B07CF8", "#2DD4BF"]
@@ -365,9 +379,11 @@ class Config:
     port: str = "nanoKONTROL2"
     channel: int = 0
     led_feedback: bool = True
+    activity_led: str = "sound"   # sound = flikkert mee, smooth = mee maar rustig, steady = aan zolang app actief
     curve: float = 1.0
     osd_enabled: bool = True
     osd_position: str = "top-right"
+    open_settings_on_start: bool = False
     strips: list[Strip] = field(default_factory=list)
     transport: dict[str, str] = field(default_factory=dict)
     mapped_procs: set[str] = field(default_factory=set)
@@ -380,10 +396,12 @@ class Config:
             port=str(midi.get("port", "nanoKONTROL2")),
             channel=int(midi.get("channel", 1)) - 1,
             led_feedback=bool(midi.get("led_feedback", True)),
+            activity_led=str(midi.get("activity_led", "sound")).lower(),
             curve=float(raw.get("volume_curve", 1.0)),
             transport={k: str(v).lower() for k, v in (raw.get("transport") or {}).items()},
             osd_enabled=bool((raw.get("osd") or {}).get("enabled", True)),
             osd_position=str((raw.get("osd") or {}).get("position", "top-right")).lower(),
+            open_settings_on_start=bool((raw.get("startup") or {}).get("open_settings", False)),
         )
         for i, s in enumerate((raw.get("strips") or [])[:8]):
             s = s or {}
@@ -393,6 +411,8 @@ class Config:
                 knob=_as_list(s.get("knob")),
                 buttons={b: str(s.get(b, "none")).lower() for b in ("S", "M", "R")},
                 color=str(s.get("color") or STRIP_COLORS[i % 8]),
+                output=_dev_name(s.get("output")),
+                output_alt=_dev_name(s.get("output_alt")),
             )
             cfg.strips.append(strip)
         while len(cfg.strips) < 8:
@@ -427,6 +447,9 @@ class Mixer:
         self.osd = lambda **kw: None           # replaced by Osd.show when the popup runs
         self.assign_pending: tuple[str, float] | None = None   # (process, deadline)
         self.clear_pending: tuple[int, float] | None = None    # (strip, deadline)
+        self._last_sound: dict[int, float] = {}
+        self.policy = None                      # AudioPolicy, created in the COM thread
+        self._routed: dict[int, str] = {}       # pid -> endpoint id we sent it to
 
     # -- target resolution ---------------------------------------------------
     def resolve(self, targets: list[str]) -> list:
@@ -584,6 +607,58 @@ class Mixer:
             self.request_clear(idx)
         elif action == "assign":
             self.start_assign()
+        elif action == "output_swap" and idx is not None:
+            self.swap_output(idx)
+
+    # -- per-app output device -------------------------------------------------
+    def apply_outputs(self):
+        """Send apps on strips with an 'output' to that device; undo it for apps that left."""
+        if not (self.policy and self.policy.available()):
+            return
+        desired: dict[int, tuple[str, str]] = {}
+        for strip in self.cfg.strips:
+            if not strip.output:
+                continue
+            ep = self.audio.find_render(strip.output)
+            if ep is None:
+                continue
+            for o in self.resolve([t for t in strip.fader if t != "focused"]):
+                if isinstance(o, Session) and not o.is_system and o.pid:
+                    desired[o.pid] = (ep.id, ep.name)
+        for pid, (epid, epname) in desired.items():
+            if self._routed.get(pid) != epid:
+                if self.policy.set_output(pid, epid):
+                    log.info("Uitvoer: %s -> %s", _process_name(pid), epname)
+                self._routed[pid] = epid
+        for pid in [p for p in self._routed if p not in desired]:
+            self.policy.set_output(pid, None)
+            log.info("Uitvoer: %s -> Windows standaard", _process_name(pid))
+            del self._routed[pid]
+
+    def swap_output(self, idx: int):
+        strip = self.cfg.strips[idx]
+        new_out, new_alt = strip.output_alt, strip.output
+        if not new_out and not new_alt:
+            self.message(f"{strip.name}: geen uitvoer ingesteld",
+                         "Kies in Instellingen een uitvoer en wissel-uitvoer voor deze strip.", idx=idx, emoji="🎧")
+            return
+
+        def change(raw):
+            strips = raw.setdefault("strips", [])
+            strips[:] = [st or {} for st in strips]
+            while len(strips) <= idx:
+                strips.append({"name": f"Strip {len(strips) + 1}"})
+            st = strips[idx]
+            for k, v in (("output", new_out), ("output_alt", new_alt)):
+                if v:
+                    st[k] = v
+                else:
+                    st.pop(k, None)
+
+        if self.edit_config(change):
+            self.apply_outputs()
+            self.message(f"{strip.name} → {new_out or 'Windows standaard'}",
+                         "Sommige apps wisselen pas als hun geluid even herstart.", idx=idx, emoji="🎧")
 
     # -- SET: assign the foreground app to a strip ---------------------------
     def start_assign(self):
@@ -732,6 +807,23 @@ class Mixer:
                     except Exception:
                         pass
 
+    def activity_on(self, cc: int, strip: "Strip") -> bool:
+        mode = self.cfg.activity_led
+        try:
+            objs = self.resolve(strip.fader)
+            if mode == "steady":
+                # on as long as something on this fader exists (app open / device present)
+                return bool(objs)
+            playing = any(o.peak() > 0.01 for o in objs)
+        except Exception:
+            return False
+        if mode != "smooth":
+            return playing
+        now = time.monotonic()
+        if playing:
+            self._last_sound[cc] = now
+        return now - self._last_sound.get(cc, 0) < ACTIVITY_HOLD
+
     def update_leds(self):
         if not (self.cfg.led_feedback and self.outport):
             return
@@ -749,11 +841,7 @@ class Mixer:
                         self.mutes[("fader" if action == "mute" else "knob", idx)] = on
                     self.set_led(cc, on)
                 elif action == "activity":
-                    try:
-                        on = any(o.peak() > 0.01 for o in self.resolve(strip.fader))
-                    except Exception:
-                        on = False
-                    self.set_led(cc, on)
+                    self.set_led(cc, self.activity_on(cc, strip))
                 elif action == "clear":
                     cp = self.clear_pending
                     self.set_led(cc, bool(cp and cp[0] == idx and time.monotonic() < cp[1]))
@@ -798,6 +886,11 @@ class Mixer:
         try:
             self.audio = Audio()
             self.audio.refresh()
+            try:
+                from audio_policy import AudioPolicy
+                self.policy = AudioPolicy()
+            except Exception as e:
+                log.warning("Per-app uitvoer niet beschikbaar: %s", e)
             last_scan = last_led = last_midi_check = last_cfg = 0.0
             while not self.stop_evt.is_set():
                 now = time.monotonic()
@@ -821,6 +914,7 @@ class Mixer:
                     last_scan = now
                     try:
                         self.on_new_sessions(self.audio.refresh())
+                        self.apply_outputs()
                     except Exception as e:
                         log.warning("Audio scan fout: %s", e)
 
@@ -890,6 +984,14 @@ def set_autostart(on: bool):
                 pass
 
 
+def launch_settings():
+    import subprocess
+    exe = Path(sys.executable)
+    pyw = exe.with_name("pythonw.exe")
+    subprocess.Popen([str(pyw if pyw.exists() else exe), str(Path(__file__).resolve()), "--settings"],
+                     cwd=str(BASE_DIR))
+
+
 def make_icon():
     from PIL import Image, ImageDraw
     img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
@@ -910,11 +1012,7 @@ def run_tray(mixer: Mixer):
         os.startfile(str(CONFIG_PATH))
 
     def open_settings(*_):
-        import subprocess
-        exe = Path(sys.executable)
-        pyw = exe.with_name("pythonw.exe")
-        subprocess.Popen([str(pyw if pyw.exists() else exe), str(Path(__file__).resolve()), "--settings"],
-                         cwd=str(BASE_DIR))
+        launch_settings()
 
     def open_log(*_):
         os.startfile(str(LOG_PATH))
@@ -1015,6 +1113,11 @@ def main():
     mixer = Mixer()
     worker = threading.Thread(target=mixer.run, name="mixer", daemon=True)
     worker.start()
+    if mixer.cfg.open_settings_on_start:
+        try:
+            launch_settings()
+        except Exception:
+            log.exception("Instellingen openen bij start mislukt")
     try:
         osd = None
         try:

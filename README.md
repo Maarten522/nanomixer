@@ -19,6 +19,7 @@ Eigen vervanger voor MIDI Mixer: regel het volume van aparte apps en apparaten o
 - **Volume-popup**: beweeg je een fader of knob, dan zie je rechts- of linksboven welke app het is (met icoon) en hoe luid. Positie en aan/uit kies je in Instellingen > Transport & algemeen.
 - **SET = app toewijzen**: klik in het venster van een app (bv. een game), druk op **SET**, en raak daarna een fader, knob of knop van een strip aan. Die app staat nu op die strip (en wordt van andere strips gehaald). SET nog eens = annuleren. Werkt het beste als de app al geluid maakt of gemaakt heeft.
 - **R = strip leegmaken**: druk **2x** op R (binnen 2,5 s) om alle apps van die fader te halen. Na de eerste druk brandt de R-LED als waarschuwing.
+- **Uitvoer per strip**: kies in Instellingen bij UITVOER (🔈) naar welk apparaat de apps van een strip gaan, bv. Spotify naar je speakers en de browser naar je oortjes. Windows onthoudt dat per app. Met de knopactie *Wissel uitvoer* spring je tussen 🔈 en ⇄. Sommige apps wisselen pas als hun geluid even herstart (pauze/play). Dit gebruikt een ongedocumenteerde Windows-functie (zoals EarTrumpet); na een grote Windows-update kan het tijdelijk niet werken.
 - Popups verschijnen niet boven games in *exclusieve* fullscreen; in borderless/venstermodus wel.
 
 ## Installeren
