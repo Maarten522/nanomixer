@@ -1,19 +1,26 @@
-# nanoMixer config - bewerkt via het instellingen-venster.
-# Je mag dit bestand ook nog met de hand aanpassen; zie README.md voor alle opties.
+# nanoMixer config - bewerkt via het instellingen-venster of de controller.
+# Je mag dit bestand ook met de hand aanpassen; zie README.md voor alle opties.
 
 midi:
   port: nanoKONTROL2
   channel: 1
   led_feedback: true
 volume_curve: 1.0
+ui:
+  theme: dark
+osd:
+  enabled: true
+  position: top-left
 strips:
 - name: Master
+  color: '#FF8A3D'
   fader: master
   knob: system
   S: activity
   M: mute
   R: clear
 - name: Browser
+  color: '#4FA3FF'
   fader:
   - chrome.exe
   - firefox.exe
@@ -24,30 +31,36 @@ strips:
   M: mute
   R: clear
 - name: Spotify
+  color: '#1DB954'
   fader: spotify.exe
   S: activity
   M: mute
-  R: media:play_pause
+  R: clear
 - name: Discord
+  color: '#7C8CF8'
   fader: discord.exe
   S: activity
   M: mute
   R: clear
 - name: Games / rest
+  color: '#F25F5C'
   fader: unmapped
   S: activity
   M: mute
   R: clear
 - name: Voorgrond-app
+  color: '#F5C542'
   fader: focused
   S: activity
   M: mute
   R: clear
 - name: Leeg
+  color: '#B07CF8'
   S: none
   M: none
   R: clear
 - name: Microfoon
+  color: '#2DD4BF'
   fader: mic
   S: activity
   M: mute
@@ -64,6 +77,3 @@ transport:
   marker_set: assign
   marker_prev: none
   marker_next: none
-osd:
-  enabled: true
-  position: top-right
