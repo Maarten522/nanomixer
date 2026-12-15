@@ -1096,6 +1096,12 @@ def main():
         + ([logging.StreamHandler()] if sys.stdout else []),
     )
 
+    # First run: start from the example config (config.yaml itself is personal and not in git).
+    example = BASE_DIR / "config.example.yaml"
+    if not CONFIG_PATH.exists() and example.exists():
+        import shutil
+        shutil.copyfile(example, CONFIG_PATH)
+
     if args.settings:
         import settings_ui
         return settings_ui.main(CONFIG_PATH)

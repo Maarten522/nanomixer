@@ -1,0 +1,98 @@
+# nanoMixer config
+# Wordt automatisch herladen als je dit bestand opslaat. Geen herstart nodig.
+#
+# DOELEN (targets) die je kan gebruiken bij fader / knob:
+#   master            -> standaard afspeelapparaat (je speakers/headset)
+#   mic               -> standaard microfoon
+#   device:<naam>     -> een specifiek audioapparaat, bv. "device:Headphones" (stukje van de naam volstaat)
+#   system            -> Windows-systeemgeluiden
+#   focused           -> de app die nu op de voorgrond staat
+#   unmapped          -> alle apps die NIET ergens anders in deze config staan
+#   spotify.exe       -> elke andere naam = procesnaam van een app (.exe mag je weglaten)
+# Je mag ook een lijst geven: [chrome.exe, firefox.exe, msedge.exe]
+#
+# KNOPPEN per strip (S, M, R):
+#   mute        -> mute/unmute de fader-doelen van deze strip (LED brandt = gemute)
+#   mute_knob   -> mute/unmute de knob-doelen van deze strip
+#   clear       -> 2x drukken: haal alle apps van de fader van deze strip
+#   activity    -> geen actie, LED brandt als er geluid uit de fader-doelen komt
+#   none        -> niks
+#   media:play_pause / media:next / media:prev / media:stop
+#
+# Tip: start "nanomixer.py --list" om te zien welke apps en apparaten er nu geluid hebben.
+
+midi:
+  port: nanoKONTROL2        # stukje van de MIDI-poortnaam
+  channel: 1                # MIDI-kanaal van de nanoKONTROL2 (fabrieksinstelling: 1)
+  led_feedback: true        # vereist LED Mode = External (zie README)
+  activity_led: sound       # sound = flikkert mee, smooth = rustig mee (2 s nagloeien), steady = altijd aan zolang app open is
+
+volume_curve: 1.0           # 1.0 = lineair. >1 geeft meer precisie onderaan de fader (bv. 1.5)
+
+strips:
+  - name: Master
+    fader: master
+    knob: system
+    S: activity
+    M: mute
+    R: clear
+
+  - name: Browser
+    fader: [chrome.exe, firefox.exe, msedge.exe, opera.exe, brave.exe]
+    S: activity
+    M: mute
+    R: clear
+
+  - name: Spotify
+    fader: spotify.exe
+    S: activity
+    M: mute
+    R: media:play_pause
+
+  - name: Discord
+    fader: discord.exe
+    S: activity
+    M: mute
+    R: clear
+
+  - name: Games / rest
+    fader: unmapped
+    S: activity
+    M: mute
+    R: clear
+
+  - name: Voorgrond-app
+    fader: focused
+    S: activity
+    M: mute
+    R: clear
+
+  - name: Leeg
+    S: none
+    M: none
+    R: clear
+
+  - name: Microfoon
+    fader: mic
+    S: activity
+    M: mute
+    R: clear
+
+# Volume-popup als je een fader/knob beweegt
+osd:
+  enabled: true
+  position: top-right       # top-right of top-left
+
+# Transportknoppen (assign = app op de voorgrond toewijzen: druk SET, raak dan een strip aan) rechts/links op de nanoKONTROL2
+transport:
+  play: media:play_pause
+  stop: media:stop
+  rewind: media:prev
+  forward: media:next
+  record: none
+  cycle: none
+  track_prev: media:prev
+  track_next: media:next
+  marker_set: assign       # SET: app op de voorgrond toewijzen aan een strip
+  marker_prev: none
+  marker_next: none

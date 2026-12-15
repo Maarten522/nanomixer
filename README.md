@@ -27,7 +27,7 @@ Eigen vervanger voor MIDI Mixer: regel het volume van aparte apps en apparaten o
 1. Installeer **Python 3.12** van python.org (vink "Add to PATH" aan). Nieuwere versies werken ook, maar dan moet `python-rtmidi` mogelijk gecompileerd worden.
 2. **Sluit MIDI Mixer af** (en verwijder hem uit autostart). Op Windows kan maar één programma tegelijk de nanoKONTROL2 openen.
 3. Dubbelklik `install.bat`. Op het einde zie je welke apps en apparaten er gevonden zijn.
-4. Pas `config.yaml` aan naar wens.
+4. Bij de eerste start wordt `config.yaml` gemaakt uit `config.example.yaml`. Pas hem aan via het instellingen-venster.
 5. Dubbelklik `start.bat`. Je ziet een oranje fader-icoontje in de tray.
 6. Rechtsklik op het icoon > **Start met Windows** om het automatisch te laten starten.
 
