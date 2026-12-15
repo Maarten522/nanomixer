@@ -1,3 +1,11 @@
+# Python / virtualenv
 .venv/
+venv/
 __pycache__/
 *.pyc
+
+# Persoonlijk, per pc (wordt automatisch aangemaakt)
+config.yaml
+*.yaml.tmp
+nanomixer.log
+icons/
