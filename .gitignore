@@ -9,3 +9,5 @@ config.yaml
 *.yaml.tmp
 nanomixer.log
 icons/
+*.log
+nanomixer.log

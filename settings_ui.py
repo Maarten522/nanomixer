@@ -494,8 +494,23 @@ def build_app(config_path: Path):
             self.after(100, self.tick)
 
         def _reveal(self):
-            self.update_idletasks()
+            # Tk only really draws widgets once the window is on screen, so a hidden build
+            # isn't enough. Show it fully transparent, let every widget (and the DPI
+            # scaling pass) finish drawing, then make it visible in one go.
+            try:
+                self.attributes("-alpha", 0.0)
+            except Exception:
+                pass
             self.deiconify()
+            self.update()
+            self.after(300, self._fade_in)
+
+        def _fade_in(self):
+            self.update()
+            try:
+                self.attributes("-alpha", 1.0)
+            except Exception:
+                pass
             self.lift()
             self.focus_force()
 

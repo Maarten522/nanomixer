@@ -959,14 +959,44 @@ class Mixer:
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
 
-def autostart_enabled() -> bool:
+def _autostart_value() -> str | None:
     import winreg
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
-            winreg.QueryValueEx(k, APP_NAME)
-            return True
+            return str(winreg.QueryValueEx(k, APP_NAME)[0])
+    except OSError:
+        return None
+
+
+STARTUP_APPROVED_KEY = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
+
+
+def _startup_disabled() -> bool:
+    """True if the user switched nanoMixer off in Task Manager > Startup apps."""
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, STARTUP_APPROVED_KEY) as k:
+            data = winreg.QueryValueEx(k, APP_NAME)[0]
+            return bool(data) and bool(data[0] & 1)   # odd first byte = disabled
     except OSError:
         return False
+
+
+def autostart_enabled() -> bool:
+    return _autostart_value() is not None and not _startup_disabled()
+
+
+def fix_autostart_path():
+    """Autostart on, but pointing at an old folder (app was moved)? Point it here.
+    If autostart is off, leave it off."""
+    try:
+        value = _autostart_value()
+        here = str(Path(__file__).resolve())
+        if value is not None and here.lower() not in value.lower():
+            set_autostart(True)
+            log.info("Starten met Windows bijgewerkt: %s -> %s", value, _autostart_value())
+    except Exception as e:
+        log.warning("Autostart-pad bijwerken mislukt: %s", e)
 
 
 def set_autostart(on: bool):
@@ -977,6 +1007,13 @@ def set_autostart(on: bool):
             pyw = exe.with_name("pythonw.exe")
             exe = pyw if pyw.exists() else exe
             winreg.SetValueEx(k, APP_NAME, 0, winreg.REG_SZ, f'"{exe}" "{Path(__file__).resolve()}"')
+            # also clear a "disabled" mark from Task Manager > Startup apps
+            try:
+                with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, STARTUP_APPROVED_KEY, 0,
+                                        winreg.KEY_SET_VALUE) as sk:
+                    winreg.SetValueEx(sk, APP_NAME, 0, winreg.REG_BINARY, bytes([2] + [0] * 11))
+            except OSError:
+                pass
         else:
             try:
                 winreg.DeleteValue(k, APP_NAME)
@@ -1115,6 +1152,8 @@ def main():
     if ctypes.windll.kernel32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
         log.info("nanoMixer draait al")
         return
+
+    fix_autostart_path()
 
     mixer = Mixer()
     worker = threading.Thread(target=mixer.run, name="mixer", daemon=True)
