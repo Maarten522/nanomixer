@@ -1,0 +1,38 @@
+# Push een tag zoals v1.0.0 en GitHub bouwt de installer en zet hem onder Releases.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:   # met de hand starten: enkel bouwen, geen release
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Tag moet gelijk zijn aan VERSION in nanomixer.py
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: grep -qx "VERSION = \"${GITHUB_REF_NAME#v}\".*" nanomixer.py
+      - name: Inno Setup installeren als het ontbreekt
+        shell: pwsh
+        run: if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - name: Bouwen
+        shell: cmd
+        run: .\build.bat
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nanoMixer-Setup
+          path: dist/nanoMixer-Setup.exe
+      - name: Release maken
+        if: github.ref_type == 'tag'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/nanoMixer-Setup.exe --title "nanoMixer ${GITHUB_REF_NAME#v}" --generate-notes

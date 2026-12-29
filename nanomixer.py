@@ -13,6 +13,7 @@ import ctypes
 import logging
 import os
 import queue
+import re
 import sys
 import threading
 import time
@@ -36,10 +37,12 @@ from pycaw.pycaw import (
 )
 from pycaw.constants import CLSID_MMDeviceEnumerator
 
+from paths import DATA_DIR, FROZEN, RES_DIR, app_command
+
 APP_NAME = "nanoMixer"
-BASE_DIR = Path(__file__).resolve().parent
-CONFIG_PATH = BASE_DIR / "config.yaml"
-LOG_PATH = BASE_DIR / "nanomixer.log"
+VERSION = "1.0.0"          # ook gebruikt door de exe, de installer en de GitHub-release
+CONFIG_PATH = DATA_DIR / "config.yaml"
+LOG_PATH = DATA_DIR / "nanomixer.log"
 
 log = logging.getLogger(APP_NAME)
 
@@ -991,22 +994,28 @@ def fix_autostart_path():
     If autostart is off, leave it off."""
     try:
         value = _autostart_value()
-        here = str(Path(__file__).resolve())
+        here = app_command()[-1]
         if value is not None and here.lower() not in value.lower():
-            set_autostart(True)
+            installed = re.match(r'"([^"]+\\nanoMixer\.exe)"', value, re.I)
+            if not FROZEN and installed and Path(installed[1]).exists():
+                return   # running from source next to an installed copy: leave that one alone
+            _write_autostart()   # keeps a "disabled" mark from Task Manager
             log.info("Starten met Windows bijgewerkt: %s -> %s", value, _autostart_value())
     except Exception as e:
         log.warning("Autostart-pad bijwerken mislukt: %s", e)
 
 
+def _write_autostart():
+    import winreg
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as k:
+        winreg.SetValueEx(k, APP_NAME, 0, winreg.REG_SZ, " ".join(f'"{a}"' for a in app_command()))
+
+
 def set_autostart(on: bool):
     import winreg
-    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as k:
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as k:
         if on:
-            exe = Path(sys.executable)
-            pyw = exe.with_name("pythonw.exe")
-            exe = pyw if pyw.exists() else exe
-            winreg.SetValueEx(k, APP_NAME, 0, winreg.REG_SZ, f'"{exe}" "{Path(__file__).resolve()}"')
+            _write_autostart()
             # also clear a "disabled" mark from Task Manager > Startup apps
             try:
                 with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, STARTUP_APPROVED_KEY, 0,
@@ -1023,10 +1032,25 @@ def set_autostart(on: bool):
 
 def launch_settings():
     import subprocess
-    exe = Path(sys.executable)
-    pyw = exe.with_name("pythonw.exe")
-    subprocess.Popen([str(pyw if pyw.exists() else exe), str(Path(__file__).resolve()), "--settings"],
-                     cwd=str(BASE_DIR))
+    subprocess.Popen(app_command() + ["--settings"], cwd=str(DATA_DIR))
+
+
+def first_run():
+    """No config.yaml yet: take it from the Python version this pc used before, else the example."""
+    if CONFIG_PATH.exists():
+        return
+    import shutil
+    if FROZEN:
+        # "Start met Windows" still points at the old nanomixer.py, so that is where the config is.
+        old = re.search(r'"([^"]+\\nanomixer\.py)"', _autostart_value() or "", re.I)
+        old_dir = Path(old[1]).parent if old else None
+        if old_dir and (old_dir / "config.yaml").exists():
+            if (old_dir / "icons").is_dir():
+                shutil.copytree(old_dir / "icons", DATA_DIR / "icons", dirs_exist_ok=True)
+            shutil.copyfile(old_dir / "config.yaml", CONFIG_PATH)
+            log.info("Instellingen overgenomen uit %s", old_dir)
+            return
+    shutil.copyfile(RES_DIR / "config.example.yaml", CONFIG_PATH)
 
 
 def make_icon():
@@ -1123,6 +1147,9 @@ def main():
     ap.add_argument("--list", action="store_true", help="toon MIDI-poorten, audio-apparaten en apps")
     ap.add_argument("--monitor", action="store_true", help="toon binnenkomende MIDI-berichten")
     ap.add_argument("--settings", action="store_true", help="open het instellingen-venster")
+    ap.add_argument("--enable-autostart", action="store_true",
+                    help="zet 'Start met Windows' aan en stop (gebruikt door de installer)")
+    ap.add_argument("--version", action="version", version=f"{APP_NAME} {VERSION}")
     ap.add_argument("--debug", action="store_true", help="uitgebreide logging")
     args = ap.parse_args()
 
@@ -1133,12 +1160,9 @@ def main():
         + ([logging.StreamHandler()] if sys.stdout else []),
     )
 
-    # First run: start from the example config (config.yaml itself is personal and not in git).
-    example = BASE_DIR / "config.example.yaml"
-    if not CONFIG_PATH.exists() and example.exists():
-        import shutil
-        shutil.copyfile(example, CONFIG_PATH)
-
+    first_run()
+    if args.enable_autostart:
+        return set_autostart(True)
     if args.settings:
         import settings_ui
         return settings_ui.main(CONFIG_PATH)

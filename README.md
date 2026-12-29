@@ -24,6 +24,17 @@ Eigen vervanger voor MIDI Mixer: regel het volume van aparte apps en apparaten o
 
 ## Installeren
 
+1. Download **nanoMixer-Setup.exe** bij [Releases](https://github.com/Maarten522/nanomixer/releases) en voer hem uit. Python en adminrechten zijn niet nodig.
+2. Windows kan waarschuwen voor een "onbekende uitgever", omdat de installer niet ondertekend is. Kies **Meer info > Toch uitvoeren**.
+3. **Sluit MIDI Mixer af** (en verwijder hem uit autostart), anders vechten twee programma's om dezelfde controller.
+4. Start nanoMixer via het startmenu. Je ziet een oranje fader-icoontje in de tray.
+
+Je instellingen, log en iconen staan in `%APPDATA%\nanoMixer` en blijven bij een update bewaard. Updaten doe je door de nieuwe installer uit te voeren. Verwijderen kan via **Windows-instellingen > Apps > Geïnstalleerde apps**; je kiest dan zelf of je instellingen ook weg mogen.
+
+Gebruikte je eerst de Python-versie met **Start met Windows** aan? Dan neemt de exe je `config.yaml` bij de eerste start over. Stond dat uit, kopieer `config.yaml` dan zelf naar `%APPDATA%\nanoMixer`.
+
+## Vanaf de broncode draaien
+
 1. Installeer **Python 3.12** van python.org (vink "Add to PATH" aan). Nieuwere versies werken ook, maar dan moet `python-rtmidi` mogelijk gecompileerd worden.
 2. **Sluit MIDI Mixer af** (en verwijder hem uit autostart). Op Windows kan maar één programma tegelijk de nanoKONTROL2 openen.
 3. Dubbelklik `install.bat`. Op het einde zie je welke apps en apparaten er gevonden zijn.
@@ -51,12 +62,25 @@ Dubbelklik op het tray-icoon (of rechtsklik > **Instellingen...**). Je krijgt 8 
 - Het balkje onderaan elke strip toont **live** of daar geluid uit komt.
 - Tabblad *Transport & algemeen*: transportknoppen, donker/licht thema, MIDI en volumecurve.
 
-**Opslaan** (of Ctrl+S) en nanoMixer past het meteen toe. De eerste keer installeert het venster zelf `customtkinter`; lukt dat niet, dan krijg je het eenvoudige klassieke venster.
+**Opslaan** (of Ctrl+S) en nanoMixer past het meteen toe. Draai je vanaf de broncode en ontbreekt `customtkinter`, dan installeert het venster dat zelf; lukt dat niet, dan krijg je het eenvoudige klassieke venster.
 
 ## Handige tools
 
-`tools.bat` geeft je:
+`tools.bat` (of `nanoMixer-cli.exe --list` en `--monitor` in de installatiemap) geeft je:
 - **Lijst**: welke apps nu een audiosessie hebben (die namen gebruik je in de config) en welke audio-apparaten er zijn.
 - **MIDI-monitor**: druk op knoppen en zie wat er binnenkomt. Handig als je ooit de CC-nummers in de Korg Editor aanpast.
 
 Problemen? Kijk in `nanomixer.log` (of rechtsklik op het tray-icoon > Log openen).
+
+## Zelf bouwen en een release maken
+
+`build.bat` maakt `dist\nanoMixer-Setup.exe`. Je hebt Python 3.11 en Inno Setup 6 nodig (`winget install JRSoftware.InnoSetup`).
+
+Voor een nieuwe release pas je `VERSION` in `nanomixer.py` aan, commit en push je, en push je daarna een tag met hetzelfde nummer:
+
+```
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+GitHub bouwt dan zelf de installer en zet hem onder Releases.

@@ -11,3 +11,8 @@ nanomixer.log
 icons/
 *.log
 nanomixer.log
+
+# Bouwen (build.bat)
+.venv-build/
+build/
+dist/

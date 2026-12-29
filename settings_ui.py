@@ -18,6 +18,8 @@ def _ensure_customtkinter() -> bool:
         return True
     except ImportError:
         pass
+    if getattr(sys, "frozen", False):
+        return False   # in de exe zit geen pip
     exe = Path(sys.executable)
     py = exe.with_name("python.exe") if exe.name.lower() == "pythonw.exe" else exe
     try:

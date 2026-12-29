@@ -9,7 +9,9 @@ from pathlib import Path
 
 from PIL import Image
 
-ICON_DIR = Path(__file__).resolve().parent / "icons"
+from paths import DATA_DIR
+
+ICON_DIR = DATA_DIR / "icons"
 _mem: dict[str, tuple[float, Image.Image | None]] = {}
 _FAIL_RETRY = 60.0  # seconds before we retry an app whose icon we couldn't get
 
