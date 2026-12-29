@@ -40,7 +40,7 @@ from pycaw.constants import CLSID_MMDeviceEnumerator
 from paths import DATA_DIR, FROZEN, RES_DIR, app_command
 
 APP_NAME = "nanoMixer"
-VERSION = "1.0.0"          # ook gebruikt door de exe, de installer en de GitHub-release
+VERSION = "1.0.1"          # ook gebruikt door de exe, de installer en de GitHub-release
 CONFIG_PATH = DATA_DIR / "config.yaml"
 LOG_PATH = DATA_DIR / "nanomixer.log"
 
