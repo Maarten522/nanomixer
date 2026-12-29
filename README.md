@@ -82,21 +82,6 @@ Ideeën en verbeteringen zijn welkom via een **pull request**. Je kan niet recht
 
 Een bug of vraag? Open gerust een [issue](https://github.com/Maarten522/nanomixer/issues).
 
-## Zelf bouwen
-
-`build.bat` maakt `dist\nanoMixer-Setup.exe`. Je hebt Python 3.11 en Inno Setup 6 nodig (`winget install JRSoftware.InnoSetup`).
-
-### Release maken (enkel voor de beheerder)
-
-Voor een nieuwe release pas je `VERSION` in `nanomixer.py` aan, commit en push je, en push je daarna een tag met hetzelfde nummer:
-
-```
-git tag v1.0.1
-git push origin v1.0.1
-```
-
-GitHub bouwt dan zelf de installer en zet hem onder Releases.
-
 ## Licentie
 
 nanoMixer valt onder de [MIT-licentie](LICENSE). In de Windows-versie zitten ook libraries van anderen, zoals `pystray` (LGPLv3). Hun licenties staan in `THIRD-PARTY-LICENSES.txt` in de installatiemap.
